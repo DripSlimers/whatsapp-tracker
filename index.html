@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhatsApp — Прогрев и рассылки</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f4f4f2;
+    --surface: #ffffff;
+    --border: rgba(0,0,0,0.09);
+    --border-strong: rgba(0,0,0,0.18);
+    --text: #1a1a1a;
+    --text-muted: #666;
+    --text-faint: #aaa;
+    --green: #25D366;
+    --green-dark: #128C7E;
+    --red: #e74c3c;
+    --yellow: #f39c12;
+    --blue: #2980b9;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0f0f;
+      --surface: #1a1a1a;
+      --border: rgba(255,255,255,0.07);
+      --border-strong: rgba(255,255,255,0.14);
+      --text: #f0f0f0;
+      --text-muted: #999;
+      --text-faint: #555;
+    }
+  }
+
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 15px; min-height: 100vh; }
+
+  /* NAV */
+  .nav { display: flex; gap: 0; border-bottom: 0.5px solid var(--border-strong); background: var(--surface); position: sticky; top: 0; z-index: 100; }
+  .nav-btn { flex: 1; padding: 14px 8px; background: none; border: none; font-size: 13px; font-weight: 500; cursor: pointer; color: var(--text-muted); border-bottom: 2px solid transparent; transition: all .15s; }
+  .nav-btn.active { color: var(--green-dark); border-bottom-color: var(--green-dark); }
+  .nav-btn:hover:not(.active) { background: var(--bg); }
+
+  /* PAGES */
+  .page { display: none; padding: 24px 16px; max-width: 780px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 24px 0 10px; }
+  h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .subtitle { font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
+  p { font-size: 14px; line-height: 1.7; color: var(--text); }
+  ul, ol { padding-left: 18px; }
+  li { font-size: 14px; line-height: 1.8; }
+
+  /* CALLOUTS */
+  .callout { border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0; font-size: 13px; line-height: 1.6; }
+  .callout-red { background: #fdf0ef; border-left: 3px solid var(--red); color: #7d1f1f; }
+  .callout-green { background: #eafaf3; border-left: 3px solid var(--green); color: #1a5c37; }
+  .callout-yellow { background: #fef9ec; border-left: 3px solid var(--yellow); color: #7a5500; }
+  .callout-blue { background: #eaf3fb; border-left: 3px solid var(--blue); color: #1a4a6e; }
+  @media (prefers-color-scheme: dark) {
+    .callout-red { background: #2a1010; color: #f4a0a0; }
+    .callout-green { background: #0d2a1a; color: #6debb6; }
+    .callout-yellow { background: #2a1f00; color: #f5cc70; }
+    .callout-blue { background: #0d1f2a; color: #70c0f5; }
+  }
+  .callout b { font-weight: 600; }
+
+  /* DAY CARDS */
+  .day-grid { display: flex; flex-direction: column; gap: 8px; }
+  .day-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .day-header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; user-select: none; }
+  .day-header:hover { background: var(--bg); }
+  .day-num { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .day-title { flex: 1; font-size: 14px; font-weight: 500; }
+  .day-limit { font-size: 12px; color: var(--text-muted); }
+  .day-chev { font-size: 11px; color: var(--text-faint); transition: transform .2s; }
+  .day-chev.open { transform: rotate(180deg); }
+  .day-body { display: none; padding: 0 14px 12px; font-size: 13px; line-height: 1.7; border-top: 0.5px solid var(--border); }
+  .day-body.open { display: block; }
+  .day-body ul { margin-top: 8px; }
+
+  /* RULES TABLE */
+  .rules-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  .rules-table th { background: var(--bg); padding: 8px 12px; text-align: left; font-weight: 600; border-bottom: 1px solid var(--border-strong); }
+  .rules-table td { padding: 8px 12px; border-bottom: 0.5px solid var(--border); vertical-align: top; }
+  .rules-table tr:last-child td { border-bottom: none; }
+  .ok { color: #1a9e55; font-weight: 600; }
+  .bad { color: #c0392b; font-weight: 600; }
+
+  /* TRACKER */
+  .tracker-top { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 20px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--text-muted); }
+  input[type="text"], input[type="date"], select, textarea {
+    background: var(--surface);
+    border: 0.5px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    font-size: 14px;
+    color: var(--text);
+    outline: none;
+    font-family: inherit;
+    transition: border-color .15s;
+  }
+  input[type="text"] { width: 170px; }
+  input[type="date"] { width: 155px; }
+  select { width: 155px; cursor: pointer; }
+  input:focus, select:focus, textarea:focus { border-color: var(--green-dark); }
+  .btn { background: var(--surface); border: 0.5px solid var(--border-strong); border-radius: var(--radius-sm); padding: 8px 18px; font-size: 14px; color: var(--text); cursor: pointer; transition: background .15s; white-space: nowrap; }
+  .btn:hover { background: var(--border); }
+  .btn:active { transform: scale(.98); }
+
+  .accounts-list { display: flex; flex-direction: column; gap: 10px; }
+  .acc-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .acc-header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 0.5px solid var(--border); cursor: pointer; }
+  .acc-header:hover { background: var(--bg); }
+  .acc-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .acc-name { font-size: 14px; font-weight: 500; flex: 1; }
+  .acc-sub { font-size: 12px; color: var(--text-muted); }
+  .badge { font-size: 11px; padding: 3px 9px; border-radius: 20px; font-weight: 500; white-space: nowrap; }
+  .del { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-faint); line-height: 1; padding: 0 2px; }
+  .del:hover { color: var(--text); }
+  .chev { font-size: 11px; color: var(--text-faint); transition: transform .2s; }
+  .chev.open { transform: rotate(180deg); }
+
+  .acc-body { display: none; }
+  .acc-body.open { display: block; }
+
+  .timeline-wrap { padding: 12px 16px; }
+  .tl-scroll { overflow-x: auto; }
+  .tl-row { display: flex; gap: 3px; min-width: 520px; }
+  .tl-cell { flex: 1; height: 24px; border-radius: 3px; cursor: pointer; min-width: 14px; transition: opacity .1s; }
+  .tl-cell:hover { opacity: .75; }
+  .tl-cell.sel { outline: 2px solid var(--text); outline-offset: 1px; }
+  .tl-labels { display: flex; gap: 3px; min-width: 520px; margin-top: 3px; }
+  .tl-label { flex: 1; font-size: 9px; color: var(--text-faint); text-align: center; min-width: 14px; }
+  .day-info-box { margin-top: 10px; padding: 10px 12px; background: var(--bg); border-radius: var(--radius-sm); font-size: 13px; line-height: 1.6; min-height: 38px; }
+  .day-info-box b { font-weight: 600; }
+
+  .acc-details { padding: 0 16px 14px; border-top: 0.5px solid var(--border); }
+  .acc-details-grid { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .detail-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 130px; }
+  .detail-field label { font-size: 11px; color: var(--text-muted); }
+  .detail-field select { width: 100%; }
+
+  .notes-area { margin-top: 10px; }
+  .notes-area textarea { width: 100%; min-height: 72px; resize: vertical; font-size: 13px; line-height: 1.6; }
+  .saved-label { font-size: 11px; color: var(--green-dark); opacity: 0; transition: opacity .3s; margin-left: 8px; }
+  .saved-label.show { opacity: 1; }
+  .notes-row { display: flex; align-items: center; margin-top: 8px 0 4px; }
+
+  .empty { text-align: center; padding: 40px; color: var(--text-faint); font-size: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 16px; }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-muted); }
+  .leg-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+  .stat-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .stat-box { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: 12px 16px; flex: 1; min-width: 100px; }
+  .stat-val { font-size: 22px; font-weight: 700; }
+  .stat-lbl { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  hr { border: none; border-top: 0.5px solid var(--border); margin: 20px 0; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <button class="nav-btn active" onclick="showPage('tracker')">📋 Трекер</button>
+  <button class="nav-btn" onclick="showPage('warmup')">🔥 Прогрев</button>
+  <button class="nav-btn" onclick="showPage('sending')">📤 Рассылки</button>
+  <button class="nav-btn" onclick="showPage('why')">❌ Почему банят</button>
+</nav>
+
+<!-- ===== TRACKER ===== -->
+<div class="page active" id="page-tracker">
+  <h1>WhatsApp — трекер аккаунтов</h1>
+  <p class="subtitle">Добавляй аккаунты, следи за прогревом и статусом каждого.</p>
+
+  <div class="stat-row" id="stats"></div>
+
+  <div class="legend">
+    <div class="leg"><div class="leg-dot" style="background:#b0d4f1"></div>День 0–1</div>
+    <div class="leg"><div class="leg-dot" style="background:#6db8e8"></div>День 2–7</div>
+    <div class="leg"><div class="leg-dot" style="background:#25D366"></div>День 8–20</div>
+    <div class="leg"><div class="leg-dot" style="background:#128C7E"></div>День 21–30+</div>
+    <div class="leg"><div class="leg-dot" style="background:#e0e0e0"></div>Впереди</div>
+  </div>
+
+  <div class="tracker-top">
+    <div class="field"><label>Номер / название</label><input type="text" id="acc-input" placeholder="+7 900 000 00 00" /></div>
+    <div class="field"><label>Дата регистрации</label><input type="date" id="date-input" /></div>
+    <button class="btn" onclick="addAcc()">+ Добавить</button>
+  </div>
+
+  <div class="accounts-list" id="accounts-list">
+    <div class="empty">Добавь первый аккаунт выше</div>
+  </div>
+</div>
+
+<!-- ===== WARMUP ===== -->
+<div class="page" id="page-warmup">
+  <h1>🔥 Прогрев WhatsApp аккаунта</h1>
+  <p class="subtitle">Пошаговая инструкция по дням — от регистрации до первой рассылки</p>
+
+  <div class="callout callout-red">
+    <b>Главный принцип:</b> новый аккаунт — это незнакомец. WhatsApp не доверяет ему. Твоя задача — имитировать поведение живого человека, а не машины. Минимум 10–14 дней до первой рассылки.
+  </div>
+
+  <h2>📅 График прогрева по дням</h2>
+  <div class="day-grid" id="warmup-days"></div>
+
+  <h2>✅ Общие правила прогрева</h2>
+  <ul>
+    <li>Всегда заполни профиль: фото, имя, статус — до первого сообщения</li>
+    <li>Веди переписку со своими номерами или знакомыми — входящие важнее исходящих</li>
+    <li>Звони по 20–40 сек 1–2 раза в день в первую неделю</li>
+    <li>Вступай в 1–2 группы каждые 2 дня, пиши в них пару сообщений</li>
+    <li>Выставляй WhatsApp-статусы (как истории) — это сигнал активности</li>
+    <li>Используй только мобильный интернет на телефоне, не WhatsApp Web в первые дни</li>
+    <li>Если ведёшь несколько аккаунтов — разные устройства, разные SIM, разный IP</li>
+  </ul>
+
+  <div class="callout callout-yellow" style="margin-top:16px">
+    <b>Важно:</b> не прогревай новый аккаунт с другим новым аккаунтом. Переписывайся только с уже прогретыми или живыми номерами — иначе обе учётки под риском.
+  </div>
+
+  <h2>📊 Безопасные лимиты по этапам</h2>
+  <table class="rules-table">
+    <tr><th>Период</th><th>Исходящих в день</th><th>Интервал</th><th>Рассылки</th></tr>
+    <tr><td>День 1–3</td><td>0–5</td><td>Вручную, хаотично</td><td class="bad">Нет</td></tr>
+    <tr><td>День 4–7</td><td>5–15</td><td>Вручную / случайный</td><td class="bad">Нет</td></tr>
+    <tr><td>День 8–14</td><td>15–30</td><td>60–120 сек</td><td class="bad">Нет</td></tr>
+    <tr><td>День 15–21</td><td>20–40</td><td>90–180 сек</td><td class="bad">Только тест (5–10 чел.)</td></tr>
+    <tr><td>День 22–30</td><td>30–60</td><td>120–240 сек</td><td class="ok">Да, до 30 в день</td></tr>
+    <tr><td>30+ дней</td><td>50–80</td><td>90–180 сек</td><td class="ok">Да, до 50–60 в день</td></tr>
+  </table>
+</div>
+
+<!-- ===== SENDING ===== -->
+<div class="page" id="page-sending">
+  <h1>📤 Рассылки без банов</h1>
+  <p class="subtitle">Правила безопасной работы с WhatSHelper и WhatsApp Business</p>
+
+  <div class="callout callout-red">
+    <b>Корень твоей проблемы:</b> WhatSHelper — неофициальное расширение. WhatsApp детектирует его по поведению: машинные паттерны, одинаковые интервалы, высокий объём исходящих без входящих. 30 сообщений + перерыв + ещё 30 — это явный паттерн бота.
+  </div>
+
+  <h2>⏱ Правильные интервалы</h2>
+  <table class="rules-table">
+    <tr><th>Параметр</th><th class="bad">Твой сейчас</th><th class="ok">Нужно</th></tr>
+    <tr><td>Интервал между сообщениями</td><td>130–260 сек</td><td>90–300 сек (шире разброс)</td></tr>
+    <tr><td>Сообщений в одной сессии</td><td>30</td><td>10–15 максимум</td></tr>
+    <tr><td>Перерыв между сессиями</td><td>30 минут</td><td>2–4 часа</td></tr>
+    <tr><td>Сессий в день</td><td>2+</td><td>2–3, не больше</td></tr>
+    <tr><td>Итого в день</td><td>60+</td><td>20–35</td></tr>
+    <tr><td>Время суток</td><td>Любое</td><td>9:00–20:00, рабочее время</td></tr>
+  </table>
+
+  <h2>✍️ Контент — главный фактор жалоб</h2>
+  <ul>
+    <li><b>Персонализация обязательна</b> — хотя бы имя или город. Один шаблон на всех = много блокировок от получателей</li>
+    <li>Не вставляй ссылки в первое сообщение — это триггер спама</li>
+    <li>Не используй CAPS LOCK, много восклицательных знаков, слова «бесплатно», «акция», «скидка» в начале</li>
+    <li>Короткое первое сообщение лучше длинного — выше шанс получить ответ</li>
+    <li>Задавай вопрос в конце — ответ получателя «обеляет» аккаунт в глазах WhatsApp</li>
+  </ul>
+
+  <div class="callout callout-green">
+    <b>Главный лайфхак:</b> попроси получателей добавить тебя в контакты перед рассылкой (через другой канал — Telegram, Instagram). Аккаунт из контактов — почти никогда не жалуются. Это кардинально снижает риск бана.
+  </div>
+
+  <h2>🔄 Правильная схема дня рассылки</h2>
+  <div class="day-card">
+    <div class="day-body open" style="display:block; padding: 14px;">
+      <ol>
+        <li><b>Утром (9:00–10:00)</b> — 10–12 сообщений, интервал 2–5 мин (случайный)</li>
+        <li><b>Пауза 3–4 часа</b> — отвечай на входящие вручную в это время</li>
+        <li><b>Днём (13:00–15:00)</b> — 10–12 сообщений, интервал 2–5 мин</li>
+        <li><b>Пауза 3+ часа</b></li>
+        <li><b>Вечером (17:00–19:00)</b> — 8–10 сообщений, если аккаунт не новый</li>
+        <li><b>Итого:</b> 28–35 сообщений в день максимум</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>🚫 Что категорически нельзя</h2>
+  <ul>
+    <li>Слать сообщения несохранённым контактам массово — это главный триггер</li>
+    <li>Одинаковый текст всем подряд без изменений</li>
+    <li>Рассылать ночью (22:00–8:00)</li>
+    <li>Игнорировать ответы — WhatsApp смотрит на ratio входящих/исходящих</li>
+    <li>Использовать один и тот же текст на нескольких аккаунтах одновременно</li>
+    <li>Слать на незнакомые/несуществующие номера — сразу бан</li>
+    <li>Включать WhatSHelper сразу при открытии WhatsApp — подожди 5–10 минут</li>
+  </ul>
+
+  <h2>📱 Про WhatSHelper конкретно</h2>
+  <div class="callout callout-yellow">
+    <b>Расширение детектируется.</b> WhatsApp видит автоматизацию через браузер. Несколько советов чтобы снизить риск:
+    <ul style="margin-top:8px">
+      <li>Используй отдельный профиль Chrome только для этого аккаунта</li>
+      <li>Ставь интервалы от 120 до 360 сек — шире разброс, менее предсказуемо</li>
+      <li>Между сессиями закрывай вкладку WhatsApp полностью</li>
+      <li>Не запускай рассылку сразу — поработай в чатах вручную 5–10 минут сначала</li>
+      <li>После рассылки вручную ответь на 2–3 сообщения</li>
+    </ul>
+  </div>
+
+  <h2>🔐 Стратегия нескольких аккаунтов</h2>
+  <p>Один аккаунт на рассылки — плохая идея. Распредели нагрузку:</p>
+  <ul style="margin-top:8px">
+    <li>3–5 аккаунтов, каждый делает 15–20 сообщений в день</li>
+    <li>Разные SIM-карты, разные устройства или профили браузера</li>
+    <li>Всегда держи 1–2 прогретых резервных аккаунта</li>
+    <li>Не используй один и тот же текст на всех аккаунтах в один день</li>
+  </ul>
+
+  <div class="callout callout-blue" style="margin-top:16px">
+    <b>Если всё-таки забанили:</b> подожди срок (24ч или неделю). Не пытайся обойти — это усугубит. Напиши в поддержку WhatsApp с объяснением что ты бизнес и общаешься с клиентами. При первом бане часто снимают после обращения.
+  </div>
+</div>
+
+<!-- ===== WHY ===== -->
+<div class="page" id="page-why">
+  <h1>❌ Почему WhatsApp банит</h1>
+  <p class="subtitle">Как работает алгоритм детекции в 2025 году</p>
+
+  <h2>🤖 Как WhatsApp определяет спам</h2>
+  <div class="callout callout-blue">
+    WhatsApp использует машинное обучение, анализирующее десятки сигналов одновременно. Это не просто «много сообщений» — это комбинация поведения, контента и реакции получателей.
+  </div>
+
+  <h3>1. Поведенческие сигналы</h3>
+  <ul>
+    <li>Слишком регулярные интервалы между сообщениями (машинный ритм)</li>
+    <li>Высокое соотношение исходящих к входящим (никто не отвечает)</li>
+    <li>Много новых чатов с незнакомыми номерами за короткий срок</li>
+    <li>Отправка с WhatsApp Web/расширений — отдельный паттерн поведения</li>
+    <li>Молодой аккаунт + высокая активность = подозрение</li>
+  </ul>
+
+  <h3>2. Реакция получателей</h3>
+  <ul>
+    <li><b>Жалоба «Спам»</b> — самый тяжёлый сигнал. 5–10 жалоб = временный бан, 20+ = постоянный</li>
+    <li>Блокировка номера получателем — тоже считается</li>
+    <li>Сообщение прочитано, но ответа нет — нейтрально, но в сумме плохо</li>
+    <li>Ответ от получателя — <b>положительный</b> сигнал, «обеляет» аккаунт</li>
+  </ul>
+
+  <h3>3. Контентные триггеры</h3>
+  <ul>
+    <li>Одинаковый текст, отправляемый множеству людей</li>
+    <li>Ссылки в первом сообщении незнакомому человеку</li>
+    <li>Изображения/документы без предварительного текста</li>
+    <li>Определённые ключевые слова (зависит от языка и рынка)</li>
+  </ul>
+
+  <h3>4. Технические сигналы</h3>
+  <ul>
+    <li>Использование неофициальных расширений (WhatSHelper, bulk senders)</li>
+    <li>Несоответствие устройства/IP — один номер с разных мест</li>
+    <li>Мессенджинг с нескольких устройств одновременно</li>
+    <li>Новая SIM + немедленная высокая активность</li>
+  </ul>
+
+  <h2>📈 Система наказаний WhatsApp 2025</h2>
+  <table class="rules-table">
+    <tr><th>Нарушение</th><th>Последствие</th></tr>
+    <tr><td>Первое предупреждение</td><td>Баннер в приложении, предупреждение</td></tr>
+    <tr><td>Повторное нарушение</td><td>Бан на 24 часа</td></tr>
+    <tr><td>Ещё раз</td><td>Бан на 7 дней</td></tr>
+    <tr><td>Систематические нарушения</td><td>Постоянная блокировка номера</td></tr>
+    <tr><td>Много жалоб сразу</td><td>Моментальный бан без предупреждения</td></tr>
+  </table>
+
+  <div class="callout callout-yellow">
+    <b>С октября 2025:</b> WhatsApp ввёл ограничение — не более 2 маркетинговых сообщений одному пользователю за 24 часа. Если получатель не ответил — второе сообщение может не дойти.
+  </div>
+
+  <h2>💡 Главный вывод</h2>
+  <p>Твоя схема 30 + 30 сообщений — слишком похожа на бота. Снизь объём, увеличь разброс интервалов, добавь входящих (пусть люди пишут сами), персонализируй тексты. Разбей нагрузку на 3–5 аккаунтов.</p>
+</div>
+
+<script>
+// ===== WARMUP DAYS DATA =====
+const WARMUP_DAYS = [
+  { range:'День 0', color:'#b0d4f1', title:'Регистрация и профиль', limit:'0 сообщений', body:`
+    <ul>
+      <li>Зарегистрируй аккаунт на живой номер, оформленный на тебя</li>
+      <li>Сразу заполни профиль: имя, фото (не логотип — реальное фото), статус</li>
+      <li>Добавь 10–20 контактов из телефонной книги</li>
+      <li>Не отправляй никаких сообщений в первый день</li>
+      <li>Просто пользуйся: читай чаты, смотри статусы</li>
+    </ul>` },
+  { range:'День 1–2', color:'#b0d4f1', title:'Первые живые сообщения', limit:'3–5 в день', body:`
+    <ul>
+      <li>Напиши 3–5 сообщений знакомым людям вручную</li>
+      <li>Пусть кто-то напишет тебе сам — входящие важны</li>
+      <li>Сделай 1–2 звонка по 20–40 секунд</li>
+      <li>Никакого WhatsApp Web — только телефон</li>
+      <li>Никакой автоматизации</li>
+    </ul>` },
+  { range:'День 3–4', color:'#6db8e8', title:'Наращивание активности', limit:'5–10 в день', body:`
+    <ul>
+      <li>Веди переписку с 3–5 людьми, 3–10 сообщений в диалоге каждые 2–4 часа</li>
+      <li>Вступи в 1–2 WhatsApp-группы (чаты по интересам, местные сообщества)</li>
+      <li>Напиши в группу 1–2 сообщения</li>
+      <li>Появляйся онлайн на 2–5 минут несколько раз в день</li>
+      <li>Поставь WhatsApp-статус (как история)</li>
+    </ul>` },
+  { range:'День 5–7', color:'#6db8e8', title:'Расширение активности', limit:'10–20 в день', body:`
+    <ul>
+      <li>Увеличь переписку до 10–15 сообщений в день</li>
+      <li>Добавь ещё 1–2 группы</li>
+      <li>Продолжай звонки</li>
+      <li>Открывай непрочитанные диалоги, делай случайные клики по чатам</li>
+      <li>Можно начать пользоваться WhatsApp Web, но не для рассылок</li>
+    </ul>` },
+  { range:'День 8–14', color:'#25D366', title:'Стабильная активность', limit:'15–30 в день', body:`
+    <ul>
+      <li>Аккаунт достаточно прогрет для умеренной деловой переписки</li>
+      <li>Можно писать незнакомым людям — но вручную, по 5–10 в день</li>
+      <li>Продолжай живые диалоги и активность в группах</li>
+      <li>WhatSHelper: можно протестировать на 5–10 знакомых получателях</li>
+      <li>Интервал: 120–300 сек, широкий разброс</li>
+    </ul>` },
+  { range:'День 15–21', color:'#25D366', title:'Первые тестовые рассылки', limit:'20–35 в день', body:`
+    <ul>
+      <li>Можно запускать небольшие рассылки — до 15 человек за сессию</li>
+      <li>2 сессии в день максимум, перерыв между ними 3–4 часа</li>
+      <li>Персонализируй каждое сообщение (хотя бы имя)</li>
+      <li>Продолжай живую активность — отвечай на входящие</li>
+      <li>Следи за реакцией: если много игнорирует — меняй текст</li>
+    </ul>` },
+  { range:'День 22–30', color:'#128C7E', title:'Рабочий режим', limit:'30–50 в день', body:`
+    <ul>
+      <li>Аккаунт прогрет, можно работать в штатном режиме</li>
+      <li>3 сессии в день по 10–15 сообщений</li>
+      <li>Интервал 90–300 сек, случайный</li>
+      <li>Чередуй аккаунты — не нагружай один постоянно</li>
+      <li>Держи соотношение: на 30 исходящих — хотя бы 5–10 входящих ответов</li>
+    </ul>` },
+  { range:'День 30+', color:'#128C7E', title:'Полная мощность + поддержание', limit:'50–70 в день', body:`
+    <ul>
+      <li>Аккаунт полностью доверенный — максимальная активность</li>
+      <li>Продолжай поддерживать живую переписку параллельно с рассылками</li>
+      <li>Не расслабляйся: резкий скачок объёма всё равно привлечёт внимание</li>
+      <li>Держи резервный прогретый аккаунт на случай бана</li>
+    </ul>` },
+];
+
+// ===== TRACKER DATA =====
+const WA_PHASES = [
+  {from:0,  to:2,   label:'Создание',    color:'#b0d4f1', tc:'#1a4a70', bg:'#e8f4fc'},
+  {from:3,  to:7,   label:'Прогрев',     color:'#6db8e8', tc:'#0d3d6e', bg:'#d0eaf8'},
+  {from:8,  to:14,  label:'Разгон',      color:'#25D366', tc:'#0d5c2e', bg:'#e0f9ec'},
+  {from:15, to:21,  label:'Тест',        color:'#1ead52', tc:'#0a4a23', bg:'#c8f2dc'},
+  {from:22, to:30,  label:'Рабочий',     color:'#128C7E', tc:'#06302b', bg:'#b8ece5'},
+  {from:31, to:999, label:'Полная сила', color:'#075E54', tc:'#02221f', bg:'#a0e0d8'},
+];
+
+const STATUS_OPTS = [
+  {val:'active', label:'🟢 Активен', color:'#25D366'},
+  {val:'warmup', label:'🟡 Прогрев', color:'#f39c12'},
+  {val:'banned24', label:'🔴 Бан 24ч', color:'#e74c3c'},
+  {val:'banned7', label:'🔴 Бан 7 дн', color:'#c0392b'},
+  {val:'dead', label:'⚫ Мёртвый', color:'#7f8c8d'},
+  {val:'standby', label:'⚪ Резерв', color:'#95a5a6'},
+];
+
+function getPhase(day) {
+  let r = WA_PHASES[0];
+  for (const p of WA_PHASES) { if (day >= p.from) r = p; }
+  return r;
+}
+
+function daysSince(dateStr) {
+  const d = new Date(dateStr); const n = new Date();
+  d.setHours(0,0,0,0); n.setHours(0,0,0,0);
+  return Math.floor((n - d) / 86400000);
+}
+
+const TOTAL_DAYS = 35;
+
+const TASKS = {
+  0:'День 0 — только профиль. Никаких сообщений.',
+  1:'3–5 вручную знакомым. Пусть кто-то напишет тебе.',
+  2:'5–8 сообщений. Звонок. Только телефон.',
+  3:'5–10 в день. Вступи в 1–2 группы.',
+  4:'10 сообщений. Поставь WhatsApp-статус.',
+  5:'10–15 в день. Активность в группах.',
+  6:'10–15 в день. Продолжай живые диалоги.',
+  7:'15 в день. Можно WhatsApp Web, не для рассылок.',
+  8:'15–20 в день. Можно писать незнакомым вручную (5–8 шт).',
+  14:'20–30 в день. Тест WhatSHelper: 5–10 человек, интервал 2–5 мин.',
+  15:'Первые рассылки: 10–15 чел за сессию, 2 сессии в день, перерыв 3+ часа.',
+  21:'20–35 в день. Персонализируй текст. Следи за ответами.',
+  22:'Рабочий режим: 30–50 в день, 3 сессии.',
+  30:'50–70 в день. Держи резервный аккаунт. Не расслабляйся.',
+};
+
+function getTask(day) {
+  const keys = Object.keys(TASKS).map(Number).sort((a,b)=>b-a);
+  for (const k of keys) { if (day >= k) return TASKS[k]; }
+  return TASKS[0];
+}
+
+let accs = [];
+try { accs = JSON.parse(localStorage.getItem('wa_tracker_v1') || '[]'); } catch(e) {}
+function save() { try { localStorage.setItem('wa_tracker_v1', JSON.stringify(accs)); } catch(e) {} }
+
+let saveTimers = {};
+
+function addAcc() {
+  const name = document.getElementById('acc-input').value.trim();
+  const date = document.getElementById('date-input').value;
+  if (!name || !date) return;
+  accs.push({ id: Date.now(), name, date, status: 'warmup', notes: '', open: true });
+  save();
+  document.getElementById('acc-input').value = '';
+  renderAll();
+}
+
+function delAcc(id) {
+  if (!confirm('Удалить аккаунт?')) return;
+  accs = accs.filter(a => a.id !== id);
+  save(); renderAll();
+}
+
+function toggleAcc(id) {
+  const a = accs.find(x => x.id === id);
+  if (a) { a.open = !a.open; save(); renderAll(); }
+}
+
+function changeStatus(id, val) {
+  const a = accs.find(x => x.id === id);
+  if (a) { a.status = val; save(); renderAll(); }
+}
+
+function onNotes(id, val) {
+  const a = accs.find(x => x.id === id);
+  if (!a) return;
+  a.notes = val; save();
+  clearTimeout(saveTimers[id]);
+  const el = document.getElementById('sv-' + id);
+  if (el) { el.classList.remove('show'); saveTimers[id] = setTimeout(() => { el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 1500); }, 300); }
+}
+
+function showDay(id, dayNum) {
+  const el = document.getElementById('dib-' + id);
+  if (!el) return;
+  const ph = getPhase(dayNum);
+  el.innerHTML = `<b>День ${dayNum} — ${ph.label}:</b> ${getTask(dayNum)}`;
+  document.querySelectorAll(`[data-acc="${id}"]`).forEach(c => {
+    c.classList.toggle('sel', parseInt(c.dataset.day) === dayNum);
+  });
+}
+
+function renderStats() {
+  const total = accs.length;
+  const active = accs.filter(a => a.status === 'active').length;
+  const banned = accs.filter(a => a.status === 'banned24' || a.status === 'banned7').length;
+  const ready = accs.filter(a => daysSince(a.date) >= 22 && a.status === 'active').length;
+  document.getElementById('stats').innerHTML = [
+    {v: total, l: 'Всего аккаунтов'},
+    {v: active, l: 'Активных'},
+    {v: ready, l: 'Готовы к рассылке'},
+    {v: banned, l: 'Забанено'},
+  ].map(s => `<div class="stat-box"><div class="stat-val">${s.v}</div><div class="stat-lbl">${s.l}</div></div>`).join('');
+}
+
+function renderAll() {
+  renderStats();
+  const el = document.getElementById('accounts-list');
+  if (!accs.length) { el.innerHTML = '<div class="empty">Добавь первый аккаунт выше</div>'; return; }
+
+  el.innerHTML = accs.map(acc => {
+    const day = daysSince(acc.date);
+    const cur = Math.min(Math.max(day, 0), TOTAL_DAYS);
+    const ph = getPhase(Math.min(day, 35));
+    const phCur = getPhase(cur);
+    const dayLabel = day < 0 ? 'ещё не начат' : day === 0 ? 'день 0' : `день ${day}`;
+    const isOpen = acc.open !== false;
+    const stObj = STATUS_OPTS.find(s => s.val === acc.status) || STATUS_OPTS[0];
+
+    const cells = Array.from({length: TOTAL_DAYS + 1}, (_, i) => {
+      const cp = getPhase(i);
+      const bg = i <= cur ? cp.color : '#ddd';
+      const sel = i === cur ? ' sel' : '';
+      return `<div class="tl-cell${sel}" style="background:${bg}" data-acc="${acc.id}" data-day="${i}" onclick="showDay(${acc.id},${i})"></div>`;
+    }).join('');
+
+    const labels = Array.from({length: TOTAL_DAYS + 1}, (_, i) =>
+      `<div class="tl-label">${i % 5 === 0 ? i : ''}</div>`
+    ).join('');
+
+    const statusOpts = STATUS_OPTS.map(s => `<option value="${s.val}" ${acc.status === s.val ? 'selected' : ''}>${s.label}</option>`).join('');
+    const notes = (acc.notes || '').replace(/"/g, '&quot;');
+
+    return `
+    <div class="acc-card">
+      <div class="acc-header" onclick="toggleAcc(${acc.id})">
+        <div class="acc-dot" style="background:${stObj.color}"></div>
+        <div class="acc-name">${acc.name}</div>
+        <div class="acc-sub">${dayLabel}</div>
+        <span class="badge" style="background:${ph.bg};color:${ph.tc}">${ph.label}</span>
+        <button class="del" onclick="event.stopPropagation();delAcc(${acc.id})">×</button>
+        <span class="chev ${isOpen ? 'open' : ''}">▼</span>
+      </div>
+      <div class="acc-body ${isOpen ? 'open' : ''}">
+        <div class="timeline-wrap">
+          <div class="tl-scroll">
+            <div class="tl-row">${cells}</div>
+            <div class="tl-labels">${labels}</div>
+          </div>
+          <div class="day-info-box" id="dib-${acc.id}"><b>День ${cur} — ${phCur.label}:</b> ${getTask(cur)}</div>
+        </div>
+        <div class="acc-details">
+          <div class="acc-details-grid">
+            <div class="detail-field">
+              <label>Статус аккаунта</label>
+              <select onchange="changeStatus(${acc.id}, this.value)">${statusOpts}</select>
+            </div>
+          </div>
+          <div class="notes-area">
+            <div class="notes-row" style="display:flex;align-items:center;margin-bottom:4px">
+              <span style="font-size:12px;color:var(--text-muted)">Заметки</span>
+              <span class="saved-label" id="sv-${acc.id}">Сохранено</span>
+            </div>
+            <textarea placeholder="Пароль, proxy, статус, что сделано..." oninput="onNotes(${acc.id}, this.value)">${notes}</textarea>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ===== WARMUP PAGE =====
+function renderWarmupDays() {
+  const el = document.getElementById('warmup-days');
+  el.innerHTML = WARMUP_DAYS.map((d, i) => `
+    <div class="day-card">
+      <div class="day-header" onclick="toggleDay(${i})">
+        <div class="day-num" style="background:${d.color};color:#1a1a1a">${i < 7 ? i+1 : '∞'}</div>
+        <div class="day-title">${d.range} — ${d.title}</div>
+        <div class="day-limit">${d.limit}</div>
+        <span class="day-chev" id="dc-${i}">▼</span>
+      </div>
+      <div class="day-body" id="db-${i}">${d.body}</div>
+    </div>`).join('');
+}
+
+function toggleDay(i) {
+  const body = document.getElementById('db-' + i);
+  const chev = document.getElementById('dc-' + i);
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  body.style.display = isOpen ? 'none' : 'block';
+  chev.classList.toggle('open', !isOpen);
+}
+
+// ===== NAV =====
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  const idx = ['tracker','warmup','sending','why'].indexOf(id);
+  document.querySelectorAll('.nav-btn')[idx].classList.add('active');
+}
+
+// ===== INIT =====
+document.getElementById('date-input').value = new Date().toISOString().split('T')[0];
+renderWarmupDays();
+renderAll();
+</script>
+</body>
+</html>
